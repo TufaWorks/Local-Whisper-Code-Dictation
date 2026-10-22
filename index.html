@@ -17,7 +17,21 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <p class="muted">Record → Transcribe (automatically stops recording) → Copy. Whisper runs in this browser tab. Your audio isn't sent to a transcription server.</p>
 <div class="mode-row"><label><input type="checkbox" id="coding"> Coding Mode (spoken commands → code)</label><label><input type="checkbox" id="append"> Append new output rather than replace</label></div>
 <label for="model">Recognition model</label>
-<select id="model"><option value="onnx-community/whisper-tiny.en">Tiny English — fastest</option><option value="onnx-community/whisper-base.en" selected>Base English — more accurate</option><option value="onnx-community/whisper-tiny">Tiny multilingual</option></select>
+<select id="model">
+<optgroup label="English recognition">
+<option value="onnx-community/whisper-tiny.en">Whisper Tiny English (39M) — fastest</option>
+<option value="onnx-community/whisper-base.en" selected>Whisper Base English (74M) — balanced, existing default</option>
+<option value="onnx-community/whisper-small.en">Whisper Small English (244M) — recommended accuracy upgrade</option>
+<option value="onnx-community/distil-small.en">Distil-Whisper Small English — alternative, experimental</option>
+<option value="Xenova/whisper-medium.en">Whisper Medium English (769M) — demanding, GPU advised</option>
+</optgroup>
+<optgroup label="Multilingual recognition">
+<option value="onnx-community/whisper-tiny">Whisper Tiny multilingual (39M)</option>
+<option value="onnx-community/whisper-small">Whisper Small multilingual (244M)</option>
+<option value="onnx-community/whisper-large-v3-turbo">Whisper Large v3 Turbo (809M) — experimental, high memory</option>
+</optgroup>
+</select>
+<p class="fine" id="model-note">Models download on first use and then use the browser cache when available. Small/Medium/Large can consume substantial memory; try WebGPU and Small English first. These new selections are not yet verified on every device.</p>
 <label for="device">Processing</label>
 <select id="device"><option value="auto" selected>Automatic (GPU first; CPU fallback)</option><option value="wasm">CPU only (WASM)</option><option value="webgpu">GPU only (WebGPU)</option></select>
 <div class="controls"><button id="record">Start recording</button><button class="secondary" id="stop" disabled>Stop</button><button id="transcribe" disabled>Transcribe</button><button class="secondary" id="copy" disabled>Copy text</button></div>
@@ -148,7 +162,7 @@ async function initModel(device){
  const options={device,progress_callback:p=>{if(p.status==='progress'&&Number.isFinite(p.progress)){els.progress.hidden=false;els.progress.value=p.progress;els.status.textContent=`Downloading model: ${Math.round(p.progress)}% (${p.file||''})`}else if(p.status==='initiate')log('Fetching '+(p.file||'file'))}};
  if(device==='webgpu')options.dtype={encoder_model:'fp32',decoder_model_merged:'q4'};
  else options.dtype={encoder_model:'q8',decoder_model_merged:'q8'};
- status(`Loading ${els.model.options[els.model.selectedIndex].text} on ${device}...`);
+ status(`Loading ${els.model.options[els.model.selectedIndex].text} on ${device}... Larger models may take considerable time and memory on first use.`);
  modelCache=await pipeline('automatic-speech-recognition',els.model.value,options);cacheKey=key;
  return modelCache;
 }

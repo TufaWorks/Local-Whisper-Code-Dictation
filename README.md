@@ -29,3 +29,10 @@ Open **Customize coding commands** to enable/disable fuzzy matching, set the thr
 Short command phrases under five characters are exact-only. Open/close, less/greater, left/right, plus/minus and similar opposing words are guarded against fuzzy substitution. When a fuzzy substitution occurs, the app reports the original and matched command in its status area.
 
 Note: These safeguards do not guarantee that every conversion is correct. Users should inspect code before running it.
+
+
+## Version 5: More recognition models
+
+Added selectable English Whisper Small (244M), Distil-Small English, Medium English (769M), multilingual Small, and experimental Large v3 Turbo (809M). Existing Tiny/Base choices remain. All use the same Transformers.js v3 pipeline and preserve the speech-to-code dictionary, fuzzy matching, original transcript, and clipboard behavior.
+
+Recommended: **Whisper Small English** via **Automatic (GPU first; CPU fallback)**. Larger models need significantly more download space, RAM, and GPU resources. A model being listed does not guarantee it will initialize on a particular browser/device. Parakeet is **not** added because its parakeet.js runtime requires a distinct integration; no nonfunctional placeholder is included.
