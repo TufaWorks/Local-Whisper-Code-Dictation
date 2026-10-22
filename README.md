@@ -1,40 +1,21 @@
-# Local Whisper Dictation
+# Local Whisper Dictation — Coding Mode
 
-A static, single-page microphone → transcription → clipboard application. No Windows software installation required.
+Static browser-based microphone dictation using Transformers.js v3.8.1 and local Whisper inference. No transcription backend or API key. JavaScript and model weights are downloaded from external CDNs/model repositories on first use.
 
-## Deploy to GitHub Pages
+## Usage
+1. Open `index.html` from a secure website (GitHub Pages or localhost are recommended for persistent microphone permissions).
+2. Press **Start recording**, speak, then press **Transcribe** (this also stops recording).
+3. Toggle **Coding Mode** to translate recognized phrases into code using an exact, deterministic, user-editable command dictionary.
+4. Correct recognition errors in **Recognized speech**, and click **Convert speech to output** to regenerate. Output is editable, and **Copy text** copies the output.
+5. Enable **Append new output rather than replace** for multiple recordings (a newline is inserted between recordings).
+6. Expand **Customize coding commands** to change any spoken phrase or insertion. Changes are automatically saved in browser localStorage for this origin/browser profile. **Export JSON** for portable profiles and **Import JSON** to restore one. Reload is not needed.
 
-1. Create a public GitHub repository.
-2. Upload `index.html` to the repository root.
-3. Open **Settings → Pages → Build and deployment**, choose **Deploy from a branch**, branch **main**, folder **/(root)**, and save.
-4. Open the published `https://<username>.github.io/<repository>/` site in Chrome or Edge.
-5. Click **Start recording** → allow microphone → **Stop** → **Transcribe** → **Copy text**.
+Example: `if open paren x less than five close paren open brace new line close brace` maps to `if ( x < 5 ) {\n}` (spacing can be edited in output). To get exact formatting, customize dictionary commands or edit output. The parser does not generate logic or infer intent.
 
-## Serve locally
+## Privacy and accessibility
+The page doesn't upload recordings or transcripts to an application server. Browser permissions are required for microphone capture, and external hosting/CDNs can observe normal download requests. Exported JSON files contain only the command dictionary. For physical accessibility, all actions are regular keyboard-focusable buttons and inputs; there are no drag controls.
 
-Microphone recording generally requires a secure context. `file://` may behave inconsistently; use localhost instead:
+## Limitations
+Whisper is a natural language model and can mishear symbols, variable names, or dictated phrases. Rules operate on **recognized text**, not directly on audio, and use case-insensitive whole-phrase matching. The parser is intentionally predictable rather than a full Java/JavaScript formatter. It does not protect an arbitrary unspoken quoted string from replacements if the opening/closing quote were not recognized as an explicit dictionary command.
 
-```bash
-cd browser-whisper
-python -m http.server 8000
-```
-
-Then open `http://localhost:8000` in Chrome or Edge. This starts a local file server, **not** an inference server; transcription runs within the browser.
-
-## Privacy and dependencies
-
-- Mic audio is recorded in browser memory, converted to 16-kHz mono, and passed as a Float32Array to the in-browser Whisper model.
-- Code does not upload audio or transcript, and has no analytics, advertisements or API backend.
-- The page loads Transformers.js v3.8.1 from jsDelivr and downloads model weights / runtimes from Hugging Face and related CDNs. Initial use needs internet access; subsequent operation depends on the browser's cache.
-- This is not a fully offline self-contained file, and the external code/CDNs are dependencies. For higher assurance, vendor the dependencies and model files, or deploy behind a restrictive CSP after testing.
-- Models: `onnx-community/whisper-tiny.en`, `onnx-community/whisper-base.en`, `onnx-community/whisper-tiny`.
-- GPU is attempted first in Automatic mode; CPU/WASM fallback is provided. If GPU is unstable, choose CPU only.
-- This has been statically checked, but not end-to-end tested in a live browser with microphone / GPU in this environment.
-
-## Recording workflow
-
-While recording, **Transcribe** remains enabled and functions as **Stop and Transcribe**. The separate Stop button only ends the recording.
-
-## Microphone permissions
-
-Opening the page directly as `file://` can trigger microphone permission prompts on each recording because browsers do not always persist permissions for local-file origins. Hosting at a stable HTTPS origin (such as GitHub Pages) or using `http://localhost` is more reliable. On the hosted site, allow microphone access for that site in browser settings.
+To host: upload `index.html` to a GitHub repository and enable GitHub Pages under Settings → Pages, or run `python -m http.server 8000` in the project folder and visit `http://localhost:8000`.

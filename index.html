@@ -6,15 +6,16 @@
 <title>Local Whisper Dictation</title>
 <style>
 :root{color-scheme:light;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#172033}
-*{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:760px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
-h1{font-size:1.6rem;margin:0 0 6px}p{line-height:1.5}.muted{color:#59677a;font-size:.92rem}label{display:block;margin:18px 0 7px;font-weight:650}select,textarea,button{font:inherit}select,textarea{width:100%;border-radius:9px;border:1px solid #b9c3d2;padding:11px;background:#fff;color:#172033}
-textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex;flex-wrap:wrap;gap:9px;margin:19px 0 12px}button{padding:11px 17px;background:#155eef;border:1px solid #155eef;color:#fff;border-radius:9px;cursor:pointer;font-weight:600}button.secondary{background:#fff;color:#172033;border-color:#b9c3d2}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #9bbcff;outline-offset:2px}#status{min-height:44px;padding:12px;border-radius:9px;background:#eef3fa;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%;height:12px;margin:9px 0}details{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f3f5f8;padding:12px;border-radius:8px;max-height:180px;overflow:auto}.fine{font-size:.81rem;color:#607085}
+*{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:930px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
+h1{font-size:1.6rem;margin:0 0 6px}p{line-height:1.5}.muted{color:#59677a;font-size:.92rem}label{display:block;margin:18px 0 7px;font-weight:650}select,textarea,button,input{font:inherit}select,textarea,input[type=text]{width:100%;border-radius:9px;border:1px solid #b9c3d2;padding:11px;background:#fff;color:#172033}
+textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex;flex-wrap:wrap;gap:9px;margin:19px 0 12px}button{padding:11px 17px;background:#155eef;border:1px solid #155eef;color:#fff;border-radius:9px;cursor:pointer;font-weight:600}button.secondary{background:#fff;color:#172033;border-color:#b9c3d2}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #9bbcff;outline-offset:2px}#status{min-height:44px;padding:12px;border-radius:9px;background:#eef3fa;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%;height:12px;margin:9px 0}details{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f3f5f8;padding:12px;border-radius:8px;max-height:180px;overflow:auto}.fine{font-size:.81rem;color:#607085}.dictionary-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin:7px 0;align-items:center}.dictionary-row input{min-width:0;padding:8px}.dictionary-row button{padding:8px 11px}.mode-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:18px}.mode-row label{margin:0}.mode-row input{margin-right:6px}#raw{min-height:90px}#text{font-family:ui-monospace,Consolas,monospace;tab-size:4}summary{cursor:pointer;font-weight:650}#dictionary{max-height:320px;overflow:auto;padding:2px} .smallbtn{padding:7px 10px;font-size:.88rem}
 </style>
 </head>
 <body>
 <main>
 <h1>Local Whisper Dictation</h1>
 <p class="muted">Record → Transcribe (automatically stops recording) → Copy. Whisper runs in this browser tab. Your audio isn't sent to a transcription server.</p>
+<div class="mode-row"><label><input type="checkbox" id="coding"> Coding Mode (spoken commands → code)</label><label><input type="checkbox" id="append"> Append new output rather than replace</label></div>
 <label for="model">Recognition model</label>
 <select id="model"><option value="onnx-community/whisper-tiny.en">Tiny English — fastest</option><option value="onnx-community/whisper-base.en" selected>Base English — more accurate</option><option value="onnx-community/whisper-tiny">Tiny multilingual</option></select>
 <label for="device">Processing</label>
@@ -22,14 +23,61 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <div class="controls"><button id="record">Start recording</button><button class="secondary" id="stop" disabled>Stop</button><button id="transcribe" disabled>Transcribe</button><button class="secondary" id="copy" disabled>Copy text</button></div>
 <div role="status" aria-live="polite" id="status">Ready. Click Start recording and allow microphone access.</div>
 <progress id="progress" max="100" value="0" hidden></progress>
-<label for="text">Transcript (editable)</label>
-<textarea id="text" placeholder="Transcribed words appear here."></textarea>
+<label for="raw">Recognized speech (editable)</label>
+<textarea id="raw" placeholder="Whisper transcription appears here. Edit it to correct recognition errors."></textarea>
+<div class="controls"><button class="secondary smallbtn" id="convert">Convert speech to output</button><button class="secondary smallbtn" id="clear">Clear output</button></div>
+<label for="text">Output (editable — Copy text copies this)</label>
+<textarea id="text" spellcheck="false" placeholder="Plain transcript, or code when Coding Mode is enabled."></textarea>
+<details id="dictionary-panel"><summary>Customize coding commands (saved in this browser)</summary>
+<p class="muted">Each command matches whole words, ignoring case; longer phrases take priority. For example, set <code>left bracket</code> to <code>[</code>. Quotes toggle string-literal mode, in which replacements are suppressed. Changes are saved automatically on this browser.</p>
+<div class="dictionary-row"><strong>Say this</strong><strong>Insert this</strong><span></span></div>
+<div id="dictionary"></div>
+<div class="controls"><button class="secondary smallbtn" id="add-rule">Add command</button><button class="secondary smallbtn" id="reset-rules">Restore defaults</button><button class="secondary smallbtn" id="export-rules">Export JSON</button><button class="secondary smallbtn" id="import-rules">Import JSON</button><input type="file" id="rules-file" accept=".json,application/json" hidden></div>
+<p class="fine">Import replaces your dictionary. Export keeps a portable backup for individual speech profiles. Avoid using common words as command phrases.</p>
+</details>
 <p class="fine">Requires HTTPS (GitHub Pages) or localhost for microphone permission. First use downloads an open-source runtime and Whisper model; this requires internet and may take time. No ads, analytics, account, API key, or application backend in this file.</p>
 <details><summary>Diagnostic log</summary><pre id="log"></pre></details>
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log')};
+const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),rulesFile:$('rules-file')};
+const DEFAULT_RULES = [
+ ['open parenthesis','('],['close parenthesis',')'],['open parentheses','('],['close parentheses',')'],['open paren','('],['close paren',')'],['left paren','('],['right paren',')'],['paren','('],
+ ['open curly brace','{'],['close curly brace','}'],['open brace','{'],['close brace','}'],['left brace','{'],['right brace','}'],['open bracket','['],['close bracket',']'],['left bracket','['],['right bracket',']'],
+ ['less than or equal to','<='],['greater than or equal to','>='],['not equal to','!='],['double equals','=='],['equals equals','=='],['equal equal','=='],['strictly equals','==='],['strict equals','==='],['less than','<'],['greater than','>'],['plus plus','++'],['minus minus','--'],['plus equals','+='],['minus equals','-='],['times equals','*='],['divided by equals','/='],['logical and','&&'],['logical or','||'],['and and','&&'],['or or','||'],
+ ['assign','=',],['equals','='],['equal sign','='],['plus','+'],['minus','-'],['times','*'],['asterisk','*'],['divided by','/'],['slash','/'],['percent','%'],['modulo','%'],['not','!'],
+ ['semicolon',';'],['semi colon',';'],['colon',':'],['comma',','],['dot','.'],['period','.'],['question mark','?'],['double quote','"'],['quotation mark','"'],['quote','"'],['single quote',"'"],['apostrophe',"'"],
+ ['new line','\n'],['newline','\n'],['tab','\t'],['indent','    '],['space',' '],
+ ['system dot out dot println','System.out.println'],['print line','println'],['print l n','println'],['zero','0'],['one','1'],['two','2'],['three','3'],['four','4'],['five','5'],['six','6'],['seven','7'],['eight','8'],['nine','9']
+];
+const STORAGE_KEY='local-whisper-coding-dictionary-v1';
+let rules=loadRules();
+function validateRules(v){if(!Array.isArray(v)||v.length>1000)throw Error('Dictionary must be an array of up to 1000 commands.');const used=new Set();return v.map(item=>{if(!Array.isArray(item)||item.length!==2||typeof item[0]!=='string'||typeof item[1]!=='string')throw Error('Each entry must be [phrase, replacement].');const phrase=item[0].trim().replace(/\s+/g,' ');if(!phrase||phrase.length>100||item[1].length>300)throw Error('Invalid phrase or replacement length.');if(used.has(phrase.toLowerCase()))throw Error('Duplicate phrase: '+phrase);used.add(phrase.toLowerCase());return [phrase,item[1]]})}
+function loadRules(){try{const saved=localStorage.getItem(STORAGE_KEY);if(saved)return validateRules(JSON.parse(saved))}catch(e){console.warn('Could not restore custom dictionary',e)}return DEFAULT_RULES.map(a=>[...a])}
+function saveRules(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(rules))}catch(e){status('Warning: browser storage unavailable. Export your commands to keep them.')}}
+function escapeRegex(str){return str.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+function spokenToCode(input){
+ const sorted=rules.map(([phrase,value])=>({phrase,value,regex:new RegExp('^'+phrase.trim().split(/\s+/).map(escapeRegex).join('\\s+'),'i')})).sort((a,b)=>b.phrase.length-a.phrase.length);
+ let pos=0,result='',insideQuote=null;
+ while(pos<input.length){let hit=null;
+   if(!insideQuote){
+    for(const r of sorted){const m=r.regex.exec(input.slice(pos));if(m&&(!pos||!/[\w]/.test(input[pos-1]))&&(pos+m[0].length===input.length||!/[\w]/.test(input[pos+m[0].length]))){hit={length:m[0].length,value:r.value};break}}
+   } else {
+    for(const r of sorted.filter(r=>r.value==='"'||r.value==="'")){const m=r.regex.exec(input.slice(pos));if(m&&r.value===insideQuote&&(!pos||!/[\w]/.test(input[pos-1]))&&(pos+m[0].length===input.length||!/[\w]/.test(input[pos+m[0].length]))){hit={length:m[0].length,value:r.value};break}}
+   }
+   if(hit){result+=hit.value;pos+=hit.length;if(hit.value==='"'||hit.value==="'")insideQuote=insideQuote?null:hit.value}
+   else{result+=input[pos++]} 
+ }
+ // Spacing normalization is conservative: only punctuation outside literals.
+ let out='',quoted=null;
+ for(let i=0;i<result.length;i++){const c=result[i];if(c==='"'||c==="'"){quoted=quoted===c?null:quoted||c;out+=c;continue}if(quoted){out+=c;continue}out+=c}
+ // Avoid aggressive reformatting: preserve dictation where punctuation is ambiguous.
+ return out.replace(/ *\n */g,'\n').trim();
+}
+function renderRules(){els.dictionary.replaceChildren();rules.forEach((rule,index)=>{const row=document.createElement('div');row.className='dictionary-row';const phrase=document.createElement('input'),value=document.createElement('input'),del=document.createElement('button');phrase.type='text';value.type='text';phrase.setAttribute('aria-label','Spoken phrase');value.setAttribute('aria-label','Replacement text');phrase.value=rule[0];value.value=rule[1].replace(/\n/g,'\\n').replace(/\t/g,'\\t');del.textContent='Remove';del.className='secondary';del.setAttribute('aria-label','Remove command '+rule[0]);
+ const update=()=>{const next=rules.map(a=>[...a]);next[index]=[phrase.value.trim(),value.value.replace(/\\n/g,'\n').replace(/\\t/g,'\t')];try{rules=validateRules(next);saveRules()}catch(e){status('Dictionary: '+e.message)}};
+ phrase.addEventListener('change',update);value.addEventListener('change',update);del.addEventListener('click',()=>{rules.splice(index,1);saveRules();renderRules()});row.append(phrase,value,del);els.dictionary.append(row)})}
+function makeOutput(){const result=els.coding.checked?spokenToCode(els.raw.value):els.raw.value.trim();els.text.value=els.append.checked&&els.text.value?(els.text.value+(els.text.value.endsWith('\n')?'':'\n')+result):result;ui();return result}
 const LIBRARY_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
 let stream, recorder, chunks=[], audioBlob=null, busy=false, requestingMic=false, stopPromise=null, modelCache=null, cacheKey='', libPromise=null, startTime=0;
 function log(message){const line=`${new Date().toLocaleTimeString()} ${message}`;els.log.textContent += line+'\n';console.log(line)}
@@ -110,13 +158,21 @@ els.transcribe.addEventListener('click',async()=>{
   if(samples.length<1600)throw new Error('Recording too short.');
   const transcriber=await getTranscriber();status('Transcribing locally. This can take longer than the recording on CPU...');
   const output=await transcriber(samples,{chunk_length_s:30,stride_length_s:5});
-  const result=String(output.text||'').trim();els.text.value=result;status(result?'Transcription complete. Edit or copy the text.':'Transcription completed but returned no text.');
+  const result=String(output.text||'').trim();els.raw.value=result;makeOutput();status(result?'Transcription complete. Edit the recognized words, or copy the output.':'Transcription completed but returned no text.');
  }catch(e){status('Transcription failed: '+e.message);console.error(e)}finally{busy=false;els.progress.hidden=true;ui()}
 });
 els.copy.addEventListener('click',async()=>{
  try{await navigator.clipboard.writeText(els.text.value);status('Transcript copied to clipboard.')}catch(e){els.text.focus();els.text.select();status('Automatic copy blocked. The text is selected; press Ctrl+C.')}ui();
 });
-els.text.addEventListener('input',ui);els.model.addEventListener('change',()=>{status('Model selection changed. New model loads on next transcription.')});
+els.text.addEventListener('input',ui);
+els.coding.addEventListener('change',()=>{if(els.raw.value&&!els.append.checked)makeOutput()});
+$('convert').addEventListener('click',makeOutput);$('clear').addEventListener('click',()=>{els.text.value='';ui()});
+$('add-rule').addEventListener('click',()=>{let n=1,phrase='new command';while(rules.some(r=>r[0]===phrase))phrase='new command '+(++n);rules.push([phrase,'']);saveRules();renderRules();$('dictionary-panel').open=true});
+$('reset-rules').addEventListener('click',()=>{if(confirm('Replace your custom commands with the defaults?')){rules=DEFAULT_RULES.map(a=>[...a]);saveRules();renderRules()}});
+$('export-rules').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(rules,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='whisper-coding-commands.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
+$('import-rules').addEventListener('click',()=>els.rulesFile.click());
+els.rulesFile.addEventListener('change',async()=>{try{const f=els.rulesFile.files[0];if(!f)return;const incoming=validateRules(JSON.parse(await f.text()));if(confirm('Replace current dictionary with '+incoming.length+' imported commands?')){rules=incoming;saveRules();renderRules();status('Imported '+rules.length+' commands.')}}catch(e){status('Import failed: '+e.message)}finally{els.rulesFile.value=''}});
+renderRules();els.model.addEventListener('change',()=>{status('Model selection changed. New model loads on next transcription.')});
 ui();
 </script>
 </body>
