@@ -19,3 +19,13 @@ The page doesn't upload recordings or transcripts to an application server. Brow
 Whisper is a natural language model and can mishear symbols, variable names, or dictated phrases. Rules operate on **recognized text**, not directly on audio, and use case-insensitive whole-phrase matching. The parser is intentionally predictable rather than a full Java/JavaScript formatter. It does not protect an arbitrary unspoken quoted string from replacements if the opening/closing quote were not recognized as an explicit dictionary command.
 
 To host: upload `index.html` to a GitHub repository and enable GitHub Pages under Settings → Pages, or run `python -m http.server 8000` in the project folder and visit `http://localhost:8000`.
+
+## Fuzzy command matching (v4)
+
+Coding Mode now supports a configurable local Levenshtein-distance fallback, enabled at 90% similarity by default, with ambiguity rejection enabled. Exact matches always take precedence. Fuzzy matching never updates the original recognized speech; converted output is in a separate editable field.
+
+Open **Customize coding commands** to enable/disable fuzzy matching, set the threshold (70–100%), or control ambiguity rejection. Settings persist in this browser. Edit the command dictionary for reliable custom aliases. Export JSON for dictionary backup; fuzzy preferences are saved locally, not included in the dictionary JSON.
+
+Short command phrases under five characters are exact-only. Open/close, less/greater, left/right, plus/minus and similar opposing words are guarded against fuzzy substitution. When a fuzzy substitution occurs, the app reports the original and matched command in its status area.
+
+Note: These safeguards do not guarantee that every conversion is correct. Users should inspect code before running it.
