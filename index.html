@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Whisper Dictation</title>
+<style>
+:root{color-scheme:light;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#172033}
+*{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:760px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
+h1{font-size:1.6rem;margin:0 0 6px}p{line-height:1.5}.muted{color:#59677a;font-size:.92rem}label{display:block;margin:18px 0 7px;font-weight:650}select,textarea,button{font:inherit}select,textarea{width:100%;border-radius:9px;border:1px solid #b9c3d2;padding:11px;background:#fff;color:#172033}
+textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex;flex-wrap:wrap;gap:9px;margin:19px 0 12px}button{padding:11px 17px;background:#155eef;border:1px solid #155eef;color:#fff;border-radius:9px;cursor:pointer;font-weight:600}button.secondary{background:#fff;color:#172033;border-color:#b9c3d2}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #9bbcff;outline-offset:2px}#status{min-height:44px;padding:12px;border-radius:9px;background:#eef3fa;white-space:pre-wrap;overflow-wrap:anywhere}progress{width:100%;height:12px;margin:9px 0}details{margin-top:20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f3f5f8;padding:12px;border-radius:8px;max-height:180px;overflow:auto}.fine{font-size:.81rem;color:#607085}
+</style>
+</head>
+<body>
+<main>
+<h1>Local Whisper Dictation</h1>
+<p class="muted">Record → Stop → Transcribe → Copy. Whisper runs in this browser tab. Your audio isn't sent to a transcription server.</p>
+<label for="model">Recognition model</label>
+<select id="model"><option value="onnx-community/whisper-tiny.en">Tiny English — fastest</option><option value="onnx-community/whisper-base.en" selected>Base English — more accurate</option><option value="onnx-community/whisper-tiny">Tiny multilingual</option></select>
+<label for="device">Processing</label>
+<select id="device"><option value="auto" selected>Automatic (GPU first; CPU fallback)</option><option value="wasm">CPU only (WASM)</option><option value="webgpu">GPU only (WebGPU)</option></select>
+<div class="controls"><button id="record">Start recording</button><button class="secondary" id="stop" disabled>Stop</button><button id="transcribe" disabled>Transcribe</button><button class="secondary" id="copy" disabled>Copy text</button></div>
+<div role="status" aria-live="polite" id="status">Ready. Click Start recording and allow microphone access.</div>
+<progress id="progress" max="100" value="0" hidden></progress>
+<label for="text">Transcript (editable)</label>
+<textarea id="text" placeholder="Transcribed words appear here."></textarea>
+<p class="fine">Requires HTTPS (GitHub Pages) or localhost for microphone permission. First use downloads an open-source runtime and Whisper model; this requires internet and may take time. No ads, analytics, account, API key, or application backend in this file.</p>
+<details><summary>Diagnostic log</summary><pre id="log"></pre></details>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log')};
+const LIBRARY_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
+let stream, recorder, chunks=[], audioBlob=null, busy=false, modelCache=null, cacheKey='', libPromise=null, startTime=0;
+function log(message){const line=`${new Date().toLocaleTimeString()} ${message}`;els.log.textContent += line+'\n';console.log(line)}
+function status(message){els.status.textContent=message;log(message)}
+function ui(){els.record.disabled=busy||Boolean(recorder&&recorder.state==='recording');els.stop.disabled=busy||!(recorder&&recorder.state==='recording');els.transcribe.disabled=busy||!audioBlob;els.copy.disabled=!els.text.value.trim()}
+function getLib(){if(!libPromise)libPromise=import(LIBRARY_URL).catch(e=>{libPromise=null;throw e});return libPromise}
+async function initModel(device){
+ const key=els.model.value+'|'+device;if(modelCache&&cacheKey===key)return modelCache;
+ if(modelCache){try{await modelCache.dispose()}catch{}modelCache=null}
+ const {pipeline,env}=await getLib();env.allowLocalModels=false;env.useBrowserCache=true;
+ // Pin to v3: its distributable bundles the ONNX imports that fail in the original v4 webpage.
+ env.backends.onnx.wasm.numThreads=1;
+ const options={device,progress_callback:p=>{if(p.status==='progress'&&Number.isFinite(p.progress)){els.progress.hidden=false;els.progress.value=p.progress;els.status.textContent=`Downloading model: ${Math.round(p.progress)}% (${p.file||''})`}else if(p.status==='initiate')log('Fetching '+(p.file||'file'))}};
+ if(device==='webgpu')options.dtype={encoder_model:'fp32',decoder_model_merged:'q4'};
+ else options.dtype={encoder_model:'q8',decoder_model_merged:'q8'};
+ status(`Loading ${els.model.options[els.model.selectedIndex].text} on ${device}...`);
+ modelCache=await pipeline('automatic-speech-recognition',els.model.value,options);cacheKey=key;
+ return modelCache;
+}
+async function getTranscriber(){
+ const wanted=els.device.value;
+ if(wanted==='wasm')return initModel('wasm');
+ if(wanted==='webgpu'&&!navigator.gpu)throw new Error('WebGPU is not available. Select CPU only.');
+ if(wanted==='webgpu')return initModel('webgpu');
+ if(navigator.gpu){try{const adapter=await navigator.gpu.requestAdapter();if(adapter)return await initModel('webgpu')}catch(e){log('GPU load failed; retrying on CPU: '+e.message)}}
+ return initModel('wasm');
+}
+async function toPCM(blob){
+ const encoded=await blob.arrayBuffer();const context=new AudioContext();let decoded;
+ try{decoded=await context.decodeAudioData(encoded)}finally{await context.close()}
+ const length=Math.max(1,Math.ceil(decoded.duration*16000));
+ const offline=new OfflineAudioContext(1,length,16000);const source=offline.createBufferSource();source.buffer=decoded;
+ // Explicit mono mix: source connects to a mono offline context.
+ source.connect(offline.destination);source.start();const rendered=await offline.startRendering();return rendered.getChannelData(0);
+}
+els.record.addEventListener('click',async()=>{
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone unavailable. Open over HTTPS or localhost.');
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+  chunks=[];audioBlob=null;recorder=new MediaRecorder(stream);
+  recorder.addEventListener('dataavailable',event=>{if(event.data.size)chunks.push(event.data)});
+  recorder.addEventListener('stop',()=>{audioBlob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});stream.getTracks().forEach(t=>t.stop());stream=null;status(`Recorded ${Math.round((Date.now()-startTime)/1000)} seconds. Ready to transcribe.`);ui()},{once:true});
+  recorder.start();startTime=Date.now();status('Recording… click Stop when finished.');ui();
+ }catch(e){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}status('Microphone error: '+e.message);ui()}
+});
+els.stop.addEventListener('click',()=>{if(recorder?.state==='recording'){recorder.stop();els.stop.disabled=true}});
+els.transcribe.addEventListener('click',async()=>{
+ if(!audioBlob||busy)return;busy=true;ui();els.progress.hidden=false;els.progress.value=0;
+ try{
+  status('Decoding recording locally...');const samples=await toPCM(audioBlob);
+  if(samples.length<1600)throw new Error('Recording too short.');
+  const transcriber=await getTranscriber();status('Transcribing locally. This can take longer than the recording on CPU...');
+  const output=await transcriber(samples,{chunk_length_s:30,stride_length_s:5});
+  const result=String(output.text||'').trim();els.text.value=result;status(result?'Transcription complete. Edit or copy the text.':'Transcription completed but returned no text.');
+ }catch(e){status('Transcription failed: '+e.message);console.error(e)}finally{busy=false;els.progress.hidden=true;ui()}
+});
+els.copy.addEventListener('click',async()=>{
+ try{await navigator.clipboard.writeText(els.text.value);status('Transcript copied to clipboard.')}catch(e){els.text.focus();els.text.select();status('Automatic copy blocked. The text is selected; press Ctrl+C.')}ui();
+});
+els.text.addEventListener('input',ui);els.model.addEventListener('change',()=>{status('Model selection changed. New model loads on next transcription.')});
+ui();
+</script>
+</body>
+</html>
