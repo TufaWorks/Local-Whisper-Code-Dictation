@@ -14,7 +14,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <body>
 <main>
 <h1>Local Whisper Dictation</h1>
-<p class="muted">Record → Stop → Transcribe → Copy. Whisper runs in this browser tab. Your audio isn't sent to a transcription server.</p>
+<p class="muted">Record → Transcribe (automatically stops recording) → Copy. Whisper runs in this browser tab. Your audio isn't sent to a transcription server.</p>
 <label for="model">Recognition model</label>
 <select id="model"><option value="onnx-community/whisper-tiny.en">Tiny English — fastest</option><option value="onnx-community/whisper-base.en" selected>Base English — more accurate</option><option value="onnx-community/whisper-tiny">Tiny multilingual</option></select>
 <label for="device">Processing</label>
@@ -31,10 +31,10 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 const $ = id => document.getElementById(id);
 const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log')};
 const LIBRARY_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
-let stream, recorder, chunks=[], audioBlob=null, busy=false, modelCache=null, cacheKey='', libPromise=null, startTime=0;
+let stream, recorder, chunks=[], audioBlob=null, busy=false, requestingMic=false, stopPromise=null, modelCache=null, cacheKey='', libPromise=null, startTime=0;
 function log(message){const line=`${new Date().toLocaleTimeString()} ${message}`;els.log.textContent += line+'\n';console.log(line)}
 function status(message){els.status.textContent=message;log(message)}
-function ui(){els.record.disabled=busy||Boolean(recorder&&recorder.state==='recording');els.stop.disabled=busy||!(recorder&&recorder.state==='recording');els.transcribe.disabled=busy||!audioBlob;els.copy.disabled=!els.text.value.trim()}
+function ui(){const recording=recorder?.state==='recording';els.record.disabled=busy||requestingMic||recording;els.stop.disabled=busy||!recording;els.transcribe.disabled=busy||requestingMic||(!recording&&!audioBlob);els.copy.disabled=!els.text.value.trim()}
 function getLib(){if(!libPromise)libPromise=import(LIBRARY_URL).catch(e=>{libPromise=null;throw e});return libPromise}
 async function initModel(device){
  const key=els.model.value+'|'+device;if(modelCache&&cacheKey===key)return modelCache;
@@ -65,21 +65,48 @@ async function toPCM(blob){
  // Explicit mono mix: source connects to a mono offline context.
  source.connect(offline.destination);source.start();const rendered=await offline.startRendering();return rendered.getChannelData(0);
 }
+// A single shared promise makes Stop and Stop-and-Transcribe safe even if clicked in quick succession.
+function stopRecording(){
+ if(stopPromise)return stopPromise;
+ if(!recorder||recorder.state!=='recording')return Promise.resolve(audioBlob);
+ const activeRecorder=recorder;
+ stopPromise=new Promise((resolve,reject)=>{
+  activeRecorder.addEventListener('stop',()=>{
+   audioBlob=new Blob(chunks,{type:activeRecorder.mimeType||'audio/webm'});
+   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+   status(`Recorded ${Math.round((Date.now()-startTime)/1000)} seconds. Ready to transcribe.`);
+   ui();resolve(audioBlob);
+  },{once:true});
+  activeRecorder.addEventListener('error',event=>reject(event.error||new Error('Recorder failed.')),{once:true});
+  try{activeRecorder.stop()}catch(e){reject(e)}
+ });
+ return stopPromise;
+}
 els.record.addEventListener('click',async()=>{
+ if(busy||requestingMic||recorder?.state==='recording')return;
+ requestingMic=true;ui();
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone unavailable. Open over HTTPS or localhost.');
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
-  chunks=[];audioBlob=null;recorder=new MediaRecorder(stream);
+  chunks=[];audioBlob=null;stopPromise=null;recorder=new MediaRecorder(stream);
   recorder.addEventListener('dataavailable',event=>{if(event.data.size)chunks.push(event.data)});
-  recorder.addEventListener('stop',()=>{audioBlob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});stream.getTracks().forEach(t=>t.stop());stream=null;status(`Recorded ${Math.round((Date.now()-startTime)/1000)} seconds. Ready to transcribe.`);ui()},{once:true});
-  recorder.start();startTime=Date.now();status('Recording… click Stop when finished.');ui();
- }catch(e){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}status('Microphone error: '+e.message);ui()}
+  recorder.start();startTime=Date.now();status('Recording… click Transcribe to stop and transcribe, or Stop to review first.');
+ }catch(e){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}status('Microphone error: '+e.message)}
+ finally{requestingMic=false;ui()}
 });
-els.stop.addEventListener('click',()=>{if(recorder?.state==='recording'){recorder.stop();els.stop.disabled=true}});
+els.stop.addEventListener('click',async()=>{
+ if(busy||recorder?.state!=='recording')return;
+ els.stop.disabled=true;
+ try{await stopRecording()}catch(e){status('Recording error: '+e.message)}
+});
 els.transcribe.addEventListener('click',async()=>{
- if(!audioBlob||busy)return;busy=true;ui();els.progress.hidden=false;els.progress.value=0;
+ if(busy||requestingMic||(!audioBlob&&recorder?.state!=='recording'))return;
+ busy=true;ui();els.progress.hidden=false;els.progress.value=0;
  try{
-  status('Decoding recording locally...');const samples=await toPCM(audioBlob);
+  // Stop first when invoked during recording; the stop event supplies the final audio data.
+  const recording=await stopRecording();
+  if(!recording)throw new Error('No recording available.');
+  status('Decoding recording locally...');const samples=await toPCM(recording);
   if(samples.length<1600)throw new Error('Recording too short.');
   const transcriber=await getTranscriber();status('Transcribing locally. This can take longer than the recording on CPU...');
   const output=await transcriber(samples,{chunk_length_s:30,stride_length_s:5});

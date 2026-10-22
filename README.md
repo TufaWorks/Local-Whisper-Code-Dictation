@@ -30,3 +30,11 @@ Then open `http://localhost:8000` in Chrome or Edge. This starts a local file se
 - Models: `onnx-community/whisper-tiny.en`, `onnx-community/whisper-base.en`, `onnx-community/whisper-tiny`.
 - GPU is attempted first in Automatic mode; CPU/WASM fallback is provided. If GPU is unstable, choose CPU only.
 - This has been statically checked, but not end-to-end tested in a live browser with microphone / GPU in this environment.
+
+## Recording workflow
+
+While recording, **Transcribe** remains enabled and functions as **Stop and Transcribe**. The separate Stop button only ends the recording.
+
+## Microphone permissions
+
+Opening the page directly as `file://` can trigger microphone permission prompts on each recording because browsers do not always persist permissions for local-file origins. Hosting at a stable HTTPS origin (such as GitHub Pages) or using `http://localhost` is more reliable. On the hosted site, allow microphone access for that site in browser settings.
