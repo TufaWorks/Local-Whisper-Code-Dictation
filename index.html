@@ -15,13 +15,13 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <main>
 <h1>Local Whisper Dictation</h1>
 <p class="muted">Record → Transcribe (automatically stops recording) → Copy. Whisper runs in this browser tab. Your audio isn't sent to a transcription server.</p>
-<div class="mode-row"><label><input type="checkbox" id="coding"> Coding Mode (spoken commands → code)</label><label><input type="checkbox" id="append-output"> Append new output rather than replace</label></div>
+<div class="mode-row"><label><input type="checkbox" id="coding" checked> Coding Mode (spoken commands → code)</label><label><input type="checkbox" id="append-output"> Append new output rather than replace</label></div>
 <label for="model">Recognition model</label>
 <select id="model">
 <optgroup label="English recognition">
 <option value="onnx-community/whisper-tiny.en">Whisper Tiny English (39M) — fastest</option>
-<option value="onnx-community/whisper-base.en" selected>Whisper Base English (74M) — balanced, existing default</option>
-<option value="onnx-community/whisper-small.en">Whisper Small English (244M) — recommended accuracy upgrade</option>
+<option value="onnx-community/whisper-base.en">Whisper Base English (74M) — balanced, existing default</option>
+<option value="onnx-community/whisper-small.en" selected>Whisper Small English (244M) — recommended accuracy upgrade</option>
 <option value="onnx-community/distil-small.en">Distil-Whisper Small English — alternative, experimental</option>
 <option value="Xenova/whisper-medium.en">Whisper Medium English (769M) — demanding, GPU advised</option>
 </optgroup>

@@ -1,6 +1,11 @@
-# Local Whisper Dictation v6.4
+# Local Whisper Dictation v6.5
 
 Static HTML/JavaScript application. Open index.html or serve on GitHub Pages/localhost.
+
+## New defaults
+- Coding Mode starts enabled.
+- Whisper Small English (244M) is preselected.
+- Changes do not affect other model choices, command dictionaries, or saved profiles.
 
 ## Dictionary display repair
 - Recover default commands when saved dictionary is missing, invalid, or empty.
