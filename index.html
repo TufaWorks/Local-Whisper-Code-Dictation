@@ -43,7 +43,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <div class="controls"><button class="secondary smallbtn" id="convert">Convert speech to output</button><button class="secondary smallbtn" id="clear">Clear output</button></div>
 <label for="text">Output (editable — Copy text copies this)</label>
 <textarea id="text" spellcheck="false" placeholder="Plain transcript, or code when Coding Mode is enabled."></textarea>
-<details id="dictionary-panel"><summary>Customize coding commands (saved in this browser)</summary>
+<details id="dictionary-panel" open><summary>Command dictionary — view, add, edit, import or export commands</summary>
 <p class="muted">Each command matches whole words, ignoring case; longer phrases take priority. For example, set <code>left bracket</code> to <code>[</code>. Quotes toggle string-literal mode, in which replacements are suppressed. Changes are saved automatically on this browser.</p>
 <div class="fuzzy-options"><strong>Coding output</strong>
 <label><input type="checkbox" id="ignore-auto-commas" checked> Ignore commas inserted automatically by Whisper (say “comma” to insert one)</label>
