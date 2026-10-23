@@ -1,14 +1,11 @@
-# Local Whisper Dictation v6.1
+# Local Whisper Dictation v6.2
 
-Open `index.html` in your browser or host it on GitHub Pages. Models and runtime require downloads on first use. Audio inference runs in the browser.
+Open `index.html` through HTTPS (for example, GitHub Pages) or a localhost static server for reliable microphone permissions. Model files are downloaded on first use; inference occurs in the browser.
 
-## Changes
-- Recognizes `less than or equal` and `greater than or equal` in addition to their `... to` forms, including for previously saved dictionaries with the longer forms.
-- Handles common `parenx` joined-word recognition as `paren x`.
-- Supports `undo`, `delete last line`, `indent`, and `outdent` in the middle of a dictation, not just as a single-command transcript.
-- Keeps the recognized transcript untouched. All existing models, settings, profile export/import, and diagnostics remain.
+## v6.2 change
 
-## Known limits
-- Editing is applied sequentially, and complex interleavings of undo, indentation, and nested braces may still require manual correction.
-- Importing a personalized dictionary replaces existing custom entries; export your profile before replacing it.
-- Browser recording and inference have not been retested in this environment.
+The Coding Mode inline voice editor now tracks automatic brace indentation and additional spoken indentation separately, rather than reformatting away manual commands. Repeated spoken `new line` / `newline` commands preserve empty lines. `indent` and `outdent` each adjust subsequent lines by one four-space level. `undo` and `delete last line` remain available. The original recognized speech remains editable.
+
+Verified in Node.js with the reported spoken-code example and a simple brace-only example. Browser and microphone regression tests are not yet performed.
+
+Existing dictionary and settings browser-storage keys are unchanged. The custom dictionary may be exported as JSON from the page.

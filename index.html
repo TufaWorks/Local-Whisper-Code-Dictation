@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local Whisper Dictation — v6.1</title>
+<title>Local Whisper Dictation — v6.2</title>
 <style>
 :root{color-scheme:light;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#172033}
 *{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:930px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
@@ -52,7 +52,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <label><input type="checkbox" id="format-code" checked> Format code (spacing and indentation)</label>
 <label><input type="checkbox" id="normalize-keywords" checked> Normalize programming keywords (If → if)</label>
 <label><input type="checkbox" id="voice-edits" checked> Enable voice editing commands (undo, delete last line, indent, outdent)</label>
-<p class="fine">Say “identifier” followed by a name to protect it from command substitutions, or “literal” followed by words to insert verbatim. Say “end identifier” or “end literal” to return to commands. Voice editing commands also work within a longer dictation. “Undo” reverses the previous dictated segment; “delete last line” removes the last line; “indent” and “outdent” adjust the indentation of following lines. Export a profile regularly.</p></div>
+<p class="fine">Say “identifier” followed by a name to protect it from command substitutions, or “literal” followed by words to insert verbatim. Say “end identifier” or “end literal” to return to commands. Voice editing commands also work within a longer dictation. “Undo” reverses the previous dictated segment; “delete last line” removes the last line; “indent” and “outdent” adjust the indentation of following lines, in addition to automatic brace indentation. Spoken newlines preserve blank lines. Export a profile regularly.</p></div>
 <div class="fuzzy-options"><strong>Fallback matching</strong>
 <label><input type="checkbox" id="fuzzy-enable" checked> Enable fuzzy command matching (exact matches always win)</label>
 <label>Minimum similarity <input type="number" id="fuzzy-threshold" min="70" max="100" step="1" value="90"> %</label>
@@ -246,38 +246,65 @@ function convertCodeFragment(speech){
 // Interpret edit commands in sequence, not only when they occupy an entire recording.
 // Each spoken segment is retained verbatim in the editable Recognized speech box.
 function convertWithInlineEdits(speech,initial=''){
- const commandPattern=/\b(delete\s+last\s+line|undo|outdent|indent)\b/gi;
- let output=initial,indentLevel=0,history=[],cursor=0,allFuzzy=[];
- const appendFragment=(fragment)=>{
-  if(!fragment)return;
-  // Remove the delimiter before an editing command, without discarding newlines elsewhere.
+ // Keep a line-oriented editor state: automatic brace depth + manual indentation.
+ // Newline commands are structural and cannot be collapsed by the formatter.
+ const control=/\b(delete\s+last\s+line|undo|outdent|indent|new\s*line|newline)\b/gi;
+ let output=initial,manualIndent=0,braceDepth=0,cursor=0,allFuzzy=[];
+ let history=[];
+ const snapshot=()=>({output,manualIndent,braceDepth});
+ const save=()=>{history.push(snapshot());if(history.length>100)history.shift()};
+ // Respect existing output when append mode is selected.
+ const depthOf=(line)=>{
+  let depth=0,quote=null,escape=false;
+  for(const ch of line){
+   if(escape){escape=false;continue}
+   if(quote){if(ch==='\\')escape=true;else if(ch===quote)quote=null;continue}
+   if(ch==='"'||ch==="'"){quote=ch;continue}
+   if(ch==='{')depth++;else if(ch==='}')depth--;
+  }
+  return depth;
+ };
+ if(initial){for(const line of initial.split('\n'))braceDepth=Math.max(0,braceDepth+depthOf(line))}
+ function addText(fragment){
+  if(!fragment.trim())return;
   const converted=convertCodeFragment(fragment);
   allFuzzy.push(...converted.fuzzyMatches);
   if(!converted.code)return;
-  history.push(output);
-  const content=converted.code.split('\n').map((line,i)=>i===0?line:'    '.repeat(Math.max(0,indentLevel))+line).join('\n');
-  output+=content;
-  if(/\b(?:new\s*line|newline)\s*[,.;]?\s*$/i.test(fragment)&&!output.endsWith("\n"))output+="\n";
- };
- const matches=[...speech.matchAll(commandPattern)];
- for(const m of matches){
-  // Whitespace/punctuation boundary prevents changing identifier-like text.
-  let section=speech.slice(cursor,m.index);
-  const command=m[0].toLowerCase().replace(/\s+/g,' ');
-  // Undo/delete consume their preceding separator; indent/outdent retain it.
-  if(command==='undo'||command==='delete last line')section=section.replace(/(?:\bnew\s*line\b|\bnewline\b)\s*[,.;]?\s*$/i,'');
-  appendFragment(section);
-  if(command==='undo'){
-   if(history.length)output=history.pop();
-  }else if(command==='delete last line'){
-   history.push(output);
-   output=output.replace(/\n?[^\n]*$/,'');
-  }else if(command==='indent')indentLevel++;
-  else if(command==='outdent')indentLevel=Math.max(0,indentLevel-1);
-  cursor=m.index+m[0].length;
+  save();
+  // Formatting may introduce internal line breaks after opening braces.
+  const lines=converted.code.split('\n');
+  for(let i=0;i<lines.length;i++){
+   if(i)output+='\n';
+   const line=lines[i].trim();
+   if(!line)continue;
+   const startingNewLine=!output || output.endsWith('\n');
+   const closing=line.startsWith('}');
+   const level=Math.max(0,braceDepth+manualIndent-(closing?1:0));
+   if(startingNewLine)output+='    '.repeat(level);
+   else if(!/[\s([{.]$/.test(output)&&!/^\s*[)\]},.;]/.test(line))output+=' ';
+   output+=line;
+   braceDepth=Math.max(0,braceDepth+depthOf(line));
+  }
  }
- appendFragment(speech.slice(cursor));
- return {code:output,fuzzyMatches:allFuzzy};
+ for(const match of speech.matchAll(control)){
+  addText(speech.slice(cursor,match.index));
+  const cmd=match[0].toLowerCase().replace(/\s+/g,' ');
+  if(cmd==='new line'||cmd==='newline'){
+   save();output=output.replace(/[ \t]+$/,'')+'\n';
+  }else if(cmd==='indent'){save();manualIndent++}
+  else if(cmd==='outdent'){save();manualIndent=Math.max(0,manualIndent-1)}
+  else if(cmd==='undo'){
+   if(history.length){const old=history.pop();output=old.output;manualIndent=old.manualIndent;braceDepth=old.braceDepth}
+  }else if(cmd==='delete last line'){
+   save();output=output.replace(/\n?[^\n]*\n?$/,'');
+   // Recalculate brace depth from surviving code.
+   braceDepth=0;
+   for(const line of output.split('\n'))braceDepth=Math.max(0,braceDepth+depthOf(line));
+  }
+  cursor=match.index+match[0].length;
+ }
+ addText(speech.slice(cursor));
+ return {code:output.trimEnd(),fuzzyMatches:allFuzzy};
 }
 function makeOutput(){
  const coding=els.coding?.checked===true;
