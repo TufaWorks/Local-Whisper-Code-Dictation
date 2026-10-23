@@ -1,11 +1,14 @@
-# Local Whisper Dictation v6.2
+# Local Whisper Dictation v6.4
 
-Open `index.html` through HTTPS (for example, GitHub Pages) or a localhost static server for reliable microphone permissions. Model files are downloaded on first use; inference occurs in the browser.
+Static HTML/JavaScript application. Open index.html or serve on GitHub Pages/localhost.
 
-## v6.2 change
+## Dictionary display repair
+- Recover default commands when saved dictionary is missing, invalid, or empty.
+- Show a count of loaded commands, and retry rendering when the disclosure is opened.
+- Continue to support editing, adding, removing, importing, exporting, and restoring commands.
+- Keep the same localStorage key so existing nonempty user dictionaries survive.
 
-The Coding Mode inline voice editor now tracks automatic brace indentation and additional spoken indentation separately, rather than reformatting away manual commands. Repeated spoken `new line` / `newline` commands preserve empty lines. `indent` and `outdent` each adjust subsequent lines by one four-space level. `undo` and `delete last line` remain available. The original recognized speech remains editable.
+The existing microphone, recognition models, Coding Mode, and formatting features are otherwise unchanged.
 
-Verified in Node.js with the reported spoken-code example and a simple brace-only example. Browser and microphone regression tests are not yet performed.
-
-Existing dictionary and settings browser-storage keys are unchanged. The custom dictionary may be exported as JSON from the page.
+## Testing
+The JavaScript module passed `node --check`. Browser end-to-end execution was blocked in the test environment and needs user testing.
