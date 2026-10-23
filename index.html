@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local Whisper Dictation — v5.3</title>
+<title>Local Whisper Dictation — v6</title>
 <style>
 :root{color-scheme:light;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#172033}
 *{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:930px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
@@ -48,6 +48,11 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <div class="fuzzy-options"><strong>Coding output</strong>
 <label><input type="checkbox" id="ignore-auto-commas" checked> Ignore commas inserted automatically by Whisper (say “comma” to insert one)</label>
 <p class="fine">Applies only to Coding Mode. Commas inside spoken quoted strings are preserved. The original recognized speech is never modified.</p></div>
+<div class="fuzzy-options"><strong>Voice programming</strong>
+<label><input type="checkbox" id="format-code" checked> Format code (spacing and indentation)</label>
+<label><input type="checkbox" id="normalize-keywords" checked> Normalize programming keywords (If → if)</label>
+<label><input type="checkbox" id="voice-edits" checked> Enable voice editing commands (undo, delete last line, indent, outdent)</label>
+<p class="fine">Say “identifier” followed by a name to protect it from command substitutions, or “literal” followed by words to insert verbatim. Say “end identifier” or “end literal” to return to commands. An entire transcription of “undo”, “delete last line”, “indent”, or “outdent” edits the existing output. Export a profile regularly.</p></div>
 <div class="fuzzy-options"><strong>Fallback matching</strong>
 <label><input type="checkbox" id="fuzzy-enable" checked> Enable fuzzy command matching (exact matches always win)</label>
 <label>Minimum similarity <input type="number" id="fuzzy-threshold" min="70" max="100" step="1" value="90"> %</label>
@@ -66,10 +71,10 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append-output'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity'),ignoreAutoCommas:$('ignore-auto-commas')};
+const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append-output'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity'),ignoreAutoCommas:$('ignore-auto-commas'),formatCode:$('format-code'),normalizeKeywords:$('normalize-keywords'),voiceEdits:$('voice-edits')};
 const DEFAULT_RULES = [
  ['open parenthesis','('],['close parenthesis',')'],['open parentheses','('],['close parentheses',')'],['open paren','('],['close paren',')'],['left paren','('],['right paren',')'],['paren','('],
- ['open curly brace','{'],['close curly brace','}'],['open brace','{'],['close brace','}'],['left brace','{'],['right brace','}'],['open bracket','['],['close bracket',']'],['left bracket','['],['right bracket',']'],
+ ['left phrase','{'],['open phrase','{'],['open curly brace','{'],['close curly brace','}'],['open brace','{'],['close brace','}'],['left brace','{'],['right brace','}'],['open bracket','['],['close bracket',']'],['left bracket','['],['right bracket',']'],
  ['less than or equal to','<='],['greater than or equal to','>='],['not equal to','!='],['double equals','=='],['equals equals','=='],['equal equal','=='],['strictly equals','==='],['strict equals','==='],['less than','<'],['greater than','>'],['plus plus','++'],['minus minus','--'],['plus equals','+='],['minus equals','-='],['times equals','*='],['divided by equals','/='],['logical and','&&'],['logical or','||'],['and and','&&'],['or or','||'],
  ['assign','=',],['equals','='],['equal sign','='],['plus','+'],['minus','-'],['times','*'],['asterisk','*'],['divided by','/'],['slash','/'],['percent','%'],['modulo','%'],['not','!'],
  ['semicolon',';'],['semi colon',';'],['colon',':'],['comma',','],['dot','.'],['period','.'],['question mark','?'],['double quote','"'],['quotation mark','"'],['quote','"'],['single quote',"'"],['apostrophe',"'"],
@@ -78,6 +83,7 @@ const DEFAULT_RULES = [
 ];
 const STORAGE_KEY='local-whisper-coding-dictionary-v1';
 const FUZZY_SETTINGS_KEY='local-whisper-fuzzy-settings-v1';
+const V6_OPTIONS_KEY='local-whisper-v6-options-v1';
 const COMMA_SETTING_KEY='local-whisper-ignore-auto-commas-v1';
 function loadCommaSetting(){try{return localStorage.getItem(COMMA_SETTING_KEY)!=='false'}catch{return true}}
 let ignoreAutoCommas=loadCommaSetting();
@@ -87,6 +93,10 @@ let fuzzySettings=loadFuzzySettings();
 function renderFuzzySettings(){els.fuzzyEnable.checked=fuzzySettings.enabled;els.fuzzyThreshold.value=fuzzySettings.threshold;els.fuzzyAmbiguity.checked=fuzzySettings.rejectAmbiguous}
 function saveFuzzySettings(){fuzzySettings={enabled:els.fuzzyEnable.checked,threshold:Math.min(100,Math.max(70,Number(els.fuzzyThreshold.value)||90)),rejectAmbiguous:els.fuzzyAmbiguity.checked};renderFuzzySettings();try{localStorage.setItem(FUZZY_SETTINGS_KEY,JSON.stringify(fuzzySettings))}catch(e){status('Could not save fuzzy settings; export your profile.')}}
 
+let v6Options={format:true,keywords:true,edits:true};
+try{v6Options={...v6Options,...JSON.parse(localStorage.getItem(V6_OPTIONS_KEY)||'{}')}}catch{}
+function syncV6(){els.formatCode.checked=v6Options.format;els.normalizeKeywords.checked=v6Options.keywords;els.voiceEdits.checked=v6Options.edits}
+function saveV6(){v6Options={format:els.formatCode.checked,keywords:els.normalizeKeywords.checked,edits:els.voiceEdits.checked};try{localStorage.setItem(V6_OPTIONS_KEY,JSON.stringify(v6Options))}catch{}}
 let rules=loadRules();
 function validateRules(v){if(!Array.isArray(v)||v.length>1000)throw Error('Dictionary must be an array of up to 1000 commands.');const used=new Set();return v.map(item=>{if(!Array.isArray(item)||item.length!==2||typeof item[0]!=='string'||typeof item[1]!=='string')throw Error('Each entry must be [phrase, replacement].');const phrase=item[0].trim().replace(/\s+/g,' ');if(!phrase||phrase.length>100||item[1].length>300)throw Error('Invalid phrase or replacement length.');if(used.has(phrase.toLowerCase()))throw Error('Duplicate phrase: '+phrase);used.add(phrase.toLowerCase());return [phrase,item[1]]})}
 function loadRules(){try{const saved=localStorage.getItem(STORAGE_KEY);if(saved)return validateRules(JSON.parse(saved))}catch(e){console.warn('Could not restore custom dictionary',e)}return DEFAULT_RULES.map(a=>[...a])}
@@ -131,6 +141,7 @@ function matchCommand(input,pos,commands,quote){
    // Reject inputs containing significant punctuation or large gaps.
    if(!/^[a-z0-9' ]+$/i.test(segment)||wordAt(tail[segment.length]))continue;
    if(segment.length<5||conflictsWithOpposite(segment,phrase))continue;
+   if(segment.split(/\s+/)[0][0]!==phrase[0])continue;
    const score=similarity(segment.toLowerCase().replace(/\s+/g,' '),phrase);
    if(score>=fuzzySettings.threshold)candidates.push({length:segment.length,value:rule.value,phrase:rule.phrase,score,segment});
   }
@@ -144,26 +155,84 @@ function matchCommand(input,pos,commands,quote){
 }
 function spokenToCode(input){
  const commands=rules.map(([phrase,value])=>({phrase,value,regex:new RegExp('^'+phrase.trim().split(/\s+/).map(escapeRegex).join('\\s+'),'i')})).sort((a,b)=>b.phrase.length-a.phrase.length);
- let pos=0,result='',insideQuote=null;const fuzzyMatches=[];
+ let pos=0,result='',insideQuote=null,protectedMode=null;const fuzzyMatches=[];
+ // The two protection modes are explicit and do not alter the editable command dictionary.
+ const controls=[['end identifier',null],['end literal',null],['identifier','identifier'],['literal','literal']];
  while(pos<input.length){
+  if(!insideQuote){
+   let handled=false;
+   for(const [phrase,next] of controls){
+    if(input.slice(pos).toLowerCase().startsWith(phrase)&&!wordAt(input,pos+phrase.length)&&(!pos||!wordAt(input,pos-1))){
+     if(next!==null && protectedMode)continue;
+     if(next===null && protectedMode!==phrase.slice(4))continue;
+     protectedMode=next;pos+=phrase.length;handled=true;break;
+    }
+   }
+   if(handled)continue;
+  }
+  if(protectedMode){result+=input[pos++];continue}
   const hit=matchCommand(input,pos,commands,insideQuote);
   if(hit){result+=hit.value;pos+=hit.length;if(hit.value==='"'||hit.value==="'")insideQuote=insideQuote?null:hit.value;
     if(hit.kind==='fuzzy')fuzzyMatches.push({heard:hit.segment,matched:hit.phrase,replacement:hit.value,score:hit.score});
-  }else if(input[pos]===',' && !insideQuote && ignoreAutoCommas){
-   // Whisper-added commas are punctuation, not dictated commands.
-   // An explicit spoken 'comma' still matches the dictionary above.
-   pos++;
-  }else result+=input[pos++];
+  }else if(input[pos]===',' && !insideQuote && ignoreAutoCommas){pos++}
+  else result+=input[pos++];
  }
  return {code:result.replace(/ *\n */g,'\n').trim(),fuzzyMatches};
+}
+const LOWER_KEYWORDS=new Set(['if','else','for','while','do','return','break','continue','const','let','var','function','class','new','true','false','null','undefined','switch','case','default','try','catch','finally','throw','typeof','instanceof','import','export','from','async','await','public','private','protected','static','void','int','double','float','boolean','char','long','short','byte','extends','implements','interface','package']);
+// Only outside string literals. Unknown identifiers retain their spelling.
+function lexCode(code){
+ const tokens=[];const regex=/\s+|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|===|!==|==|!=|<=|>=|\+\+|--|&&|\|\||\+=|-=|\*=|\/=|=>|[a-zA-Z_$][\w$]*|\d+(?:\.\d+)?|[^\s]/g;
+ for(const m of code.matchAll(regex))tokens.push({value:m[0],kind:/^\s+$/.test(m[0])?'space':/^["']/.test(m[0])?'string':/^[A-Za-z_$]/.test(m[0])?'word':'symbol'});
+ return tokens;
+}
+function normalizeCodeKeywords(code){return lexCode(code).map(t=>t.kind==='word'&&LOWER_KEYWORDS.has(t.value.toLowerCase())?t.value.toLowerCase():t.value).join('')}
+function formatCode(code){
+ // Deliberately conservative; never changes string contents or rewrites programming logic.
+ const tokens=lexCode(code);let result='',level=0,lineStart=true,pendingSpace=false;
+ const append=(s)=>{if(lineStart){result+='    '.repeat(Math.max(0,level));lineStart=false}result+=s};
+ const newline=()=>{result=result.replace(/[ \t]+$/,'');if(!result.endsWith('\n'))result+='\n';lineStart=true;pendingSpace=false};
+ const nextNonspace=i=>{for(let j=i+1;j<tokens.length;j++)if(tokens[j].kind!=='space')return tokens[j].value;return ''};
+ for(let i=0;i<tokens.length;i++){
+  const t=tokens[i],v=t.value,next=nextNonspace(i),prev=(()=>{for(let j=i-1;j>=0;j--)if(tokens[j].kind!=='space')return tokens[j].value;return ''})();
+  if(t.kind==='space'){if(v.includes('\n'))newline();else pendingSpace=true;continue}
+  if(v==='}') {if(!lineStart&&result.trimEnd().slice(-1)!=='{')newline();level=Math.max(0,level-1);append('}');pendingSpace=false;continue}
+  if(v==='{'){if(pendingSpace||/\S$/.test(result))append(' ');append('{');level++;newline();continue}
+  if(v===';'){result=result.replace(/[ \t]+$/,'');append(';');pendingSpace=false;continue}
+  if(v===','||v==='.') {result=result.replace(/[ \t]+$/,'');append(v);pendingSpace=v===',';continue}
+  if(v==='('||v==='['){if(v==='('&&['if','for','while','switch','catch'].includes(prev.toLowerCase()))append(' ');append(v);pendingSpace=false;continue}
+  if(v===')'||v===']'){result=result.replace(/[ \t]+$/,'');append(v);pendingSpace=false;continue}
+  const operator=/^(?:=|==|===|!=|!==|<=|>=|<|>|\+|-|\*|\/|%|&&|\|\||\+=|-=|\*=|\/=|=>)$/.test(v);
+  const prevOperator=/^(?:=|==|===|!=|!==|<=|>=|<|>|\+|-|\*|\/|%|&&|\|\||\+=|-=|\*=|\/=|=>)$/.test(prev);
+  if(operator){if(!lineStart&&!result.endsWith(' '))append(' ');append(v);pendingSpace=true;continue}
+  if(!lineStart&&(pendingSpace||prevOperator)&&!result.endsWith(' ')&&!result.endsWith('(')&&!result.endsWith('[')&&!result.endsWith('.'))append(' ');
+  append(v);pendingSpace=false;
+ }
+ return result.replace(/\n{3,}/g,'\n\n').trimEnd();
+}
+const editHistory=[];
+function applyVoiceEdit(speech){
+ if(!v6Options.edits)return false;
+ const command=speech.trim().toLowerCase().replace(/[.!?,]+$/,'');
+ if(!['undo','delete last line','indent','outdent'].includes(command))return false;
+ if(command==='undo'){if(editHistory.length)els.text.value=editHistory.pop();else status('Nothing to undo.');return true}
+ editHistory.push(els.text.value);if(editHistory.length>50)editHistory.shift();
+ if(command==='delete last line')els.text.value=els.text.value.replace(/\n?[^\n]*\s*$/,'');
+ if(command==='indent')els.text.value=els.text.value.replace(/(^|\n)([^\n]*)$/,(_,prefix,line)=>prefix+'    '+line);
+ if(command==='outdent')els.text.value=els.text.value.replace(/(^|\n)([^\n]*)$/,(_,prefix,line)=>prefix+line.replace(/^(?: {1,4}|\t)/,''));
+ return true;
 }
 function renderRules(){els.dictionary.replaceChildren();rules.forEach((rule,index)=>{const row=document.createElement('div');row.className='dictionary-row';const phrase=document.createElement('input'),value=document.createElement('input'),del=document.createElement('button');phrase.type='text';value.type='text';phrase.setAttribute('aria-label','Spoken phrase');value.setAttribute('aria-label','Replacement text');phrase.value=rule[0];value.value=rule[1].replace(/\n/g,'\\n').replace(/\t/g,'\\t');del.textContent='Remove';del.className='secondary';del.setAttribute('aria-label','Remove command '+rule[0]);
  const update=()=>{const next=rules.map(a=>[...a]);next[index]=[phrase.value.trim(),value.value.replace(/\\n/g,'\n').replace(/\\t/g,'\t')];try{rules=validateRules(next);saveRules()}catch(e){status('Dictionary: '+e.message)}};
  phrase.addEventListener('change',update);value.addEventListener('change',update);del.addEventListener('click',()=>{rules.splice(index,1);saveRules();renderRules()});row.append(phrase,value,del);els.dictionary.append(row)})}
 function makeOutput(){
- const converted=els.coding?.checked?spokenToCode(els.raw.value):null;
- const result=converted?converted.code:els.raw.value.trim();
+ const coding=els.coding?.checked===true;
+ if(coding&&applyVoiceEdit(els.raw.value)){ui();return els.text.value}
+ const converted=coding?spokenToCode(els.raw.value):null;
+ let result=converted?converted.code:els.raw.value.trim();
+ if(coding){if(v6Options.keywords)result=normalizeCodeKeywords(result);if(v6Options.format){result=result.replace(/"([^"\n]*)"/g,(_,inside)=>'"'+inside.trim()+'"');result=formatCode(result)}}
  const shouldAppend=els.append?.checked===true;
+ editHistory.push(els.text.value);if(editHistory.length>50)editHistory.shift();
  els.text.value=shouldAppend&&els.text.value?(els.text.value+(els.text.value.endsWith('\n')?'':'\n')+result):result;
  if(converted?.fuzzyMatches.length)status('Fuzzy replacements: '+converted.fuzzyMatches.map(x=>`“${x.heard}” → “${x.matched}” (${Math.round(x.score)}%)`).join('; '));
  ui();return result;
@@ -287,7 +356,7 @@ $('export-rules').addEventListener('click',()=>{const url=URL.createObjectURL(ne
 $('import-rules').addEventListener('click',()=>els.rulesFile.click());
 els.rulesFile.addEventListener('change',async()=>{try{const f=els.rulesFile.files[0];if(!f)return;const incoming=validateRules(JSON.parse(await f.text()));if(confirm('Replace current dictionary with '+incoming.length+' imported commands?')){rules=incoming;saveRules();renderRules();status('Imported '+rules.length+' commands.')}}catch(e){status('Import failed: '+e.message)}finally{els.rulesFile.value=''}});
 els.ignoreAutoCommas.checked=ignoreAutoCommas;els.ignoreAutoCommas.addEventListener('change',()=>{ignoreAutoCommas=els.ignoreAutoCommas.checked;try{localStorage.setItem(COMMA_SETTING_KEY,String(ignoreAutoCommas))}catch{};if(els.coding.checked&&els.raw.value&&!els.append?.checked)makeOutput()});
-renderRules();renderFuzzySettings();[els.fuzzyEnable,els.fuzzyThreshold,els.fuzzyAmbiguity].forEach(el=>el.addEventListener('change',saveFuzzySettings));els.model.addEventListener('change',()=>{status('Model selection changed. New model loads on next transcription.')});
+syncV6();[els.formatCode,els.normalizeKeywords,els.voiceEdits].forEach(el=>el.addEventListener('change',saveV6));renderRules();renderFuzzySettings();[els.fuzzyEnable,els.fuzzyThreshold,els.fuzzyAmbiguity].forEach(el=>el.addEventListener('change',saveFuzzySettings));els.model.addEventListener('change',()=>{status('Model selection changed. New model loads on next transcription.')});
 ui();
 </script>
 </body>
