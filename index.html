@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local Whisper Dictation — v5.1 Safari fix</title>
+<title>Local Whisper Dictation — v5.3</title>
 <style>
 :root{color-scheme:light;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#172033}
 *{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:930px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
@@ -35,8 +35,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <label for="device">Processing</label>
 <select id="device"><option value="auto" selected>Automatic (GPU first; CPU fallback)</option><option value="wasm">CPU only (WASM)</option><option value="webgpu">GPU only (WebGPU)</option></select>
 <div class="controls"><button id="record">Start recording</button><button class="secondary" id="stop" disabled>Stop</button><button id="transcribe" disabled>Transcribe</button><button class="secondary" id="copy" disabled>Copy text</button></div>
-<div class="controls"><button class="secondary smallbtn" id="play-recording" disabled>Play recording</button><span class="fine" id="audio-diagnostics">Record audio to enable playback and diagnostics.</span></div>
-<audio id="recording-playback" controls hidden></audio>
+
 <div role="status" aria-live="polite" id="status">Ready. Click Start recording and allow microphone access.</div>
 <progress id="progress" max="100" value="0" hidden></progress>
 <label for="raw">Recognized speech (editable)</label>
@@ -57,7 +56,10 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <p class="fine">Import replaces your dictionary. Export keeps a portable backup for individual speech profiles. Avoid using common words as command phrases.</p>
 </details>
 <p class="fine">Requires HTTPS (GitHub Pages) or localhost for microphone permission. First use downloads an open-source runtime and Whisper model; this requires internet and may take time. No ads, analytics, account, API key, or application backend in this file.</p>
-<details><summary>Diagnostic log</summary><pre id="log"></pre></details>
+<details id="diagnostics-panel"><summary>Diagnostics</summary>
+<div class="controls"><button class="secondary smallbtn" id="play-recording" disabled>Play recording</button><span class="fine" id="audio-diagnostics">Record audio to enable playback and diagnostics.</span></div>
+<audio id="recording-playback" controls hidden></audio>
+<pre id="log"></pre></details>
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
