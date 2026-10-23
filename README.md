@@ -36,3 +36,10 @@ Note: These safeguards do not guarantee that every conversion is correct. Users 
 Added selectable English Whisper Small (244M), Distil-Small English, Medium English (769M), multilingual Small, and experimental Large v3 Turbo (809M). Existing Tiny/Base choices remain. All use the same Transformers.js v3 pipeline and preserve the speech-to-code dictionary, fuzzy matching, original transcript, and clipboard behavior.
 
 Recommended: **Whisper Small English** via **Automatic (GPU first; CPU fallback)**. Larger models need significantly more download space, RAM, and GPU resources. A model being listed does not guarantee it will initialize on a particular browser/device. Parakeet is **not** added because its parakeet.js runtime requires a distinct integration; no nonfunctional placeholder is included.
+
+## v5.1 macOS Safari fix
+
+- Renamed the Append checkbox element to `append-output` and updated its JavaScript reference.
+- Coding output checks whether the checkbox exists before reading its state.
+- If code conversion fails after successful speech recognition, the original transcript is retained and the interface distinguishes conversion from transcription errors.
+- For Chrome on macOS, try Processing → CPU only (WASM) if WebGPU fails. Use a stable HTTPS URL or localhost, and allow microphone permission.

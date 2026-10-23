@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local Whisper Dictation</title>
+<title>Local Whisper Dictation — v5.1 Safari fix</title>
 <style>
 :root{color-scheme:light;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#172033}
 *{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:930px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
@@ -15,7 +15,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <main>
 <h1>Local Whisper Dictation</h1>
 <p class="muted">Record → Transcribe (automatically stops recording) → Copy. Whisper runs in this browser tab. Your audio isn't sent to a transcription server.</p>
-<div class="mode-row"><label><input type="checkbox" id="coding"> Coding Mode (spoken commands → code)</label><label><input type="checkbox" id="append"> Append new output rather than replace</label></div>
+<div class="mode-row"><label><input type="checkbox" id="coding"> Coding Mode (spoken commands → code)</label><label><input type="checkbox" id="append-output"> Append new output rather than replace</label></div>
 <label for="model">Recognition model</label>
 <select id="model">
 <optgroup label="English recognition">
@@ -59,7 +59,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity')};
+const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append-output'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity')};
 const DEFAULT_RULES = [
  ['open parenthesis','('],['close parenthesis',')'],['open parentheses','('],['close parentheses',')'],['open paren','('],['close paren',')'],['left paren','('],['right paren',')'],['paren','('],
  ['open curly brace','{'],['close curly brace','}'],['open brace','{'],['close brace','}'],['left brace','{'],['right brace','}'],['open bracket','['],['close bracket',']'],['left bracket','['],['right bracket',']'],
@@ -146,7 +146,14 @@ function spokenToCode(input){
 function renderRules(){els.dictionary.replaceChildren();rules.forEach((rule,index)=>{const row=document.createElement('div');row.className='dictionary-row';const phrase=document.createElement('input'),value=document.createElement('input'),del=document.createElement('button');phrase.type='text';value.type='text';phrase.setAttribute('aria-label','Spoken phrase');value.setAttribute('aria-label','Replacement text');phrase.value=rule[0];value.value=rule[1].replace(/\n/g,'\\n').replace(/\t/g,'\\t');del.textContent='Remove';del.className='secondary';del.setAttribute('aria-label','Remove command '+rule[0]);
  const update=()=>{const next=rules.map(a=>[...a]);next[index]=[phrase.value.trim(),value.value.replace(/\\n/g,'\n').replace(/\\t/g,'\t')];try{rules=validateRules(next);saveRules()}catch(e){status('Dictionary: '+e.message)}};
  phrase.addEventListener('change',update);value.addEventListener('change',update);del.addEventListener('click',()=>{rules.splice(index,1);saveRules();renderRules()});row.append(phrase,value,del);els.dictionary.append(row)})}
-function makeOutput(){const converted=els.coding.checked?spokenToCode(els.raw.value):null;const result=converted?converted.code:els.raw.value.trim();els.text.value=els.append.checked&&els.text.value?(els.text.value+(els.text.value.endsWith('\n')?'':'\n')+result):result;if(converted?.fuzzyMatches.length)status('Fuzzy replacements: '+converted.fuzzyMatches.map(x=>`“${x.heard}” → “${x.matched}” (${Math.round(x.score)}%)`).join('; '));ui();return result}
+function makeOutput(){
+ const converted=els.coding?.checked?spokenToCode(els.raw.value):null;
+ const result=converted?converted.code:els.raw.value.trim();
+ const shouldAppend=els.append?.checked===true;
+ els.text.value=shouldAppend&&els.text.value?(els.text.value+(els.text.value.endsWith('\n')?'':'\n')+result):result;
+ if(converted?.fuzzyMatches.length)status('Fuzzy replacements: '+converted.fuzzyMatches.map(x=>`“${x.heard}” → “${x.matched}” (${Math.round(x.score)}%)`).join('; '));
+ ui();return result;
+}
 const LIBRARY_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
 let stream, recorder, chunks=[], audioBlob=null, busy=false, requestingMic=false, stopPromise=null, modelCache=null, cacheKey='', libPromise=null, startTime=0;
 function log(message){const line=`${new Date().toLocaleTimeString()} ${message}`;els.log.textContent += line+'\n';console.log(line)}
@@ -227,14 +234,21 @@ els.transcribe.addEventListener('click',async()=>{
   if(samples.length<1600)throw new Error('Recording too short.');
   const transcriber=await getTranscriber();status('Transcribing locally. This can take longer than the recording on CPU...');
   const output=await transcriber(samples,{chunk_length_s:30,stride_length_s:5});
-  const result=String(output.text||'').trim();els.raw.value=result;makeOutput();status(result?'Transcription complete. Edit the recognized words, or copy the output.':'Transcription completed but returned no text.');
+  const result=String(output.text||'').trim();els.raw.value=result;
+  try { makeOutput(); } catch(conversionError) {
+   log('Code conversion failed: '+(conversionError?.message||String(conversionError)));
+   els.text.value=result;ui();
+   status('Speech recognized and preserved, but Coding Mode conversion failed. You can correct the recognized speech and retry Convert.');
+   return;
+  }
+  status(result?'Transcription complete. Edit the recognized words, or copy the output.':'Transcription completed but returned no text.');
  }catch(e){status('Transcription failed: '+e.message);console.error(e)}finally{busy=false;els.progress.hidden=true;ui()}
 });
 els.copy.addEventListener('click',async()=>{
  try{await navigator.clipboard.writeText(els.text.value);status('Transcript copied to clipboard.')}catch(e){els.text.focus();els.text.select();status('Automatic copy blocked. The text is selected; press Ctrl+C.')}ui();
 });
 els.text.addEventListener('input',ui);
-els.coding.addEventListener('change',()=>{if(els.raw.value&&!els.append.checked)makeOutput()});
+els.coding.addEventListener('change',()=>{if(els.raw.value&&!els.append?.checked)makeOutput()});
 $('convert').addEventListener('click',makeOutput);$('clear').addEventListener('click',()=>{els.text.value='';ui()});
 $('add-rule').addEventListener('click',()=>{let n=1,phrase='new command';while(rules.some(r=>r[0]===phrase))phrase='new command '+(++n);rules.push([phrase,'']);saveRules();renderRules();$('dictionary-panel').open=true});
 $('reset-rules').addEventListener('click',()=>{if(confirm('Replace your custom commands with the defaults?')){rules=DEFAULT_RULES.map(a=>[...a]);saveRules();renderRules()}});
