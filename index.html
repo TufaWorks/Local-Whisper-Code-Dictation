@@ -45,6 +45,9 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <textarea id="text" spellcheck="false" placeholder="Plain transcript, or code when Coding Mode is enabled."></textarea>
 <details id="dictionary-panel"><summary>Customize coding commands (saved in this browser)</summary>
 <p class="muted">Each command matches whole words, ignoring case; longer phrases take priority. For example, set <code>left bracket</code> to <code>[</code>. Quotes toggle string-literal mode, in which replacements are suppressed. Changes are saved automatically on this browser.</p>
+<div class="fuzzy-options"><strong>Coding output</strong>
+<label><input type="checkbox" id="ignore-auto-commas" checked> Ignore commas inserted automatically by Whisper (say “comma” to insert one)</label>
+<p class="fine">Applies only to Coding Mode. Commas inside spoken quoted strings are preserved. The original recognized speech is never modified.</p></div>
 <div class="fuzzy-options"><strong>Fallback matching</strong>
 <label><input type="checkbox" id="fuzzy-enable" checked> Enable fuzzy command matching (exact matches always win)</label>
 <label>Minimum similarity <input type="number" id="fuzzy-threshold" min="70" max="100" step="1" value="90"> %</label>
@@ -63,7 +66,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append-output'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity')};
+const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append-output'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity'),ignoreAutoCommas:$('ignore-auto-commas')};
 const DEFAULT_RULES = [
  ['open parenthesis','('],['close parenthesis',')'],['open parentheses','('],['close parentheses',')'],['open paren','('],['close paren',')'],['left paren','('],['right paren',')'],['paren','('],
  ['open curly brace','{'],['close curly brace','}'],['open brace','{'],['close brace','}'],['left brace','{'],['right brace','}'],['open bracket','['],['close bracket',']'],['left bracket','['],['right bracket',']'],
@@ -75,6 +78,9 @@ const DEFAULT_RULES = [
 ];
 const STORAGE_KEY='local-whisper-coding-dictionary-v1';
 const FUZZY_SETTINGS_KEY='local-whisper-fuzzy-settings-v1';
+const COMMA_SETTING_KEY='local-whisper-ignore-auto-commas-v1';
+function loadCommaSetting(){try{return localStorage.getItem(COMMA_SETTING_KEY)!=='false'}catch{return true}}
+let ignoreAutoCommas=loadCommaSetting();
 const DEFAULT_FUZZY={enabled:true,threshold:90,rejectAmbiguous:true};
 function loadFuzzySettings(){try{const saved=JSON.parse(localStorage.getItem(FUZZY_SETTINGS_KEY));return {enabled:saved?.enabled!==false,threshold:Math.min(100,Math.max(70,Number(saved?.threshold)||90)),rejectAmbiguous:saved?.rejectAmbiguous!==false}}catch{return {...DEFAULT_FUZZY}}}
 let fuzzySettings=loadFuzzySettings();
@@ -143,6 +149,10 @@ function spokenToCode(input){
   const hit=matchCommand(input,pos,commands,insideQuote);
   if(hit){result+=hit.value;pos+=hit.length;if(hit.value==='"'||hit.value==="'")insideQuote=insideQuote?null:hit.value;
     if(hit.kind==='fuzzy')fuzzyMatches.push({heard:hit.segment,matched:hit.phrase,replacement:hit.value,score:hit.score});
+  }else if(input[pos]===',' && !insideQuote && ignoreAutoCommas){
+   // Whisper-added commas are punctuation, not dictated commands.
+   // An explicit spoken 'comma' still matches the dictionary above.
+   pos++;
   }else result+=input[pos++];
  }
  return {code:result.replace(/ *\n */g,'\n').trim(),fuzzyMatches};
@@ -276,6 +286,7 @@ $('reset-rules').addEventListener('click',()=>{if(confirm('Replace your custom c
 $('export-rules').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(rules,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='whisper-coding-commands.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 $('import-rules').addEventListener('click',()=>els.rulesFile.click());
 els.rulesFile.addEventListener('change',async()=>{try{const f=els.rulesFile.files[0];if(!f)return;const incoming=validateRules(JSON.parse(await f.text()));if(confirm('Replace current dictionary with '+incoming.length+' imported commands?')){rules=incoming;saveRules();renderRules();status('Imported '+rules.length+' commands.')}}catch(e){status('Import failed: '+e.message)}finally{els.rulesFile.value=''}});
+els.ignoreAutoCommas.checked=ignoreAutoCommas;els.ignoreAutoCommas.addEventListener('change',()=>{ignoreAutoCommas=els.ignoreAutoCommas.checked;try{localStorage.setItem(COMMA_SETTING_KEY,String(ignoreAutoCommas))}catch{};if(els.coding.checked&&els.raw.value&&!els.append?.checked)makeOutput()});
 renderRules();renderFuzzySettings();[els.fuzzyEnable,els.fuzzyThreshold,els.fuzzyAmbiguity].forEach(el=>el.addEventListener('change',saveFuzzySettings));els.model.addEventListener('change',()=>{status('Model selection changed. New model loads on next transcription.')});
 ui();
 </script>

@@ -1,5 +1,7 @@
-# Browser Whisper Dictation v5.3 — collapsible diagnostics
+# Browser Whisper Dictation v5.4 — comma cleanup for coding
 
-The Play recording button and audio metrics (duration, RMS, peak) are now under a collapsed **Diagnostics** section alongside the diagnostic log. The section is closed by default. All existing recording, transcription, Coding Mode, editable command dictionary, fuzzy settings, and export/import behaviours remain unchanged.
+Coding Mode now ignores automatic comma punctuation supplied by Whisper when outside spoken quotes. An explicit spoken **comma** remains mapped to `,` by the editable command dictionary. Original recognized speech is preserved, and Normal Mode is unchanged.
 
-To investigate microphone silence, open **Diagnostics**, record and stop, click **Play recording**, and transcribe to populate audio measurements.
+The option **Ignore commas inserted automatically by Whisper** is enabled by default under **Customize coding commands** and is stored locally in the browser.
+
+Previously available microphone diagnostics remain under the collapsed Diagnostics section.
