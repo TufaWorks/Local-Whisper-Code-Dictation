@@ -1,7 +1,5 @@
-# Local Whisper Dictation v6.6
+# Local Whisper Dictation v6.7
 
-Fixes dictionary initialization when opening index.html directly from a desktop file:// URL in Chrome. The application formerly used a module script, which Chromium blocks for local files due to origin/CORS restrictions. Now it uses a classic script (while retaining a dynamic import for the model runtime only when transcription is requested).
+Based on v6.6. In Coding Mode, suppress Whisper-inserted sentence-ending periods (including after numbers and command phrases), preserving decimal points such as 3.14, and punctuation inside quoted strings. Spoken `period`/`dot` remain explicit commands. Adds `write brace` -> `}` as a default and backward-compatible alias for previously saved command dictionaries. Normal Mode and raw transcription remain untouched.
 
-Default: Coding Mode on, Whisper Small English. All settings, custom dictionaries and command profiles retain their storage key.
-
-If the new page still says Loading command dictionary, check the browser console for a JavaScript exception. For stable microphone permissions, HTTPS hosting is recommended.
+Defaults: Coding Mode enabled, Whisper Small English. The command dictionary is still editable and supports JSON import/export.

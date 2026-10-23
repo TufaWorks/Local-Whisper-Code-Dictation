@@ -75,7 +75,7 @@ const $ = id => document.getElementById(id);
 const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append-output'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),dictionaryCount:$('dictionary-count'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity'),ignoreAutoCommas:$('ignore-auto-commas'),formatCode:$('format-code'),normalizeKeywords:$('normalize-keywords'),voiceEdits:$('voice-edits')};
 const DEFAULT_RULES = [
  ['open parenthesis','('],['close parenthesis',')'],['open parentheses','('],['close parentheses',')'],['open paren','('],['close paren',')'],['left paren','('],['right paren',')'],['paren','('],
- ['left phrase','{'],['open phrase','{'],['open curly brace','{'],['close curly brace','}'],['open brace','{'],['close brace','}'],['left brace','{'],['right brace','}'],['open bracket','['],['close bracket',']'],['left bracket','['],['right bracket',']'],
+ ['left phrase','{'],['open phrase','{'],['open curly brace','{'],['close curly brace','}'],['open brace','{'],['close brace','}'],['left brace','{'],['right brace','}'],['write brace','}'],['open bracket','['],['close bracket',']'],['left bracket','['],['right bracket',']'],
  ['less than or equal to','<='],['less than or equal','<='],['greater than or equal to','>='],['greater than or equal','>='],['not equal to','!='],['double equals','=='],['equals equals','=='],['equal equal','=='],['strictly equals','==='],['strict equals','==='],['less than','<'],['greater than','>'],['plus plus','++'],['minus minus','--'],['plus equals','+='],['minus equals','-='],['times equals','*='],['divided by equals','/='],['logical and','&&'],['logical or','||'],['and and','&&'],['or or','||'],
  ['assign','=',],['equals','='],['equal sign','='],['plus','+'],['minus','-'],['times','*'],['asterisk','*'],['divided by','/'],['slash','/'],['percent','%'],['modulo','%'],['not','!'],
  ['semicolon',';'],['semi colon',';'],['colon',':'],['comma',','],['dot','.'],['period','.'],['question mark','?'],['double quote','"'],['quotation mark','"'],['quote','"'],['single quote',"'"],['apostrophe',"'"],
@@ -165,10 +165,29 @@ function matchCommand(input,pos,commands,quote){
  if(fuzzySettings.rejectAmbiguous&&candidates.some(c=>c.value!==best.value&&c.score>=best.score-5))return null;
  return {...best,kind:'fuzzy'};
 }
+// Remove Whisper's *automatic* sentence punctuation in Coding Mode only.
+// Spoken commands such as "period" and "dot" still generate literal periods.
+// Keep decimal points (3.14), and punctuation dictated inside quoted strings.
+function stripAutomaticPeriods(speech){
+ const quotes=/\b(?:double quote|quotation mark|single quote|apostrophe|quote)\b/gi;
+ let start=0, inside=false, result='';
+ function clean(segment){
+  return segment.replace(/\.(?!\d)/g,'');
+ }
+ for(const match of speech.matchAll(quotes)){
+  const part=speech.slice(start,match.index);
+  result+=inside?part:clean(part);
+  result+=match[0];
+  inside=!inside;
+  start=match.index+match[0].length;
+ }
+ const tail=speech.slice(start);
+ return result+(inside?tail:clean(tail));
+}
 function spokenToCode(input){
  const entries=rules.map(r=>[...r]);
  // Backward-compatible aliases for students with dictionaries saved before v6.1.
- for(const [full,short] of [['less than or equal to','less than or equal'],['greater than or equal to','greater than or equal']]){
+ for(const [full,short] of [['less than or equal to','less than or equal'],['greater than or equal to','greater than or equal'],['right brace','write brace']]){
   const original=entries.find(([p])=>p.toLowerCase()===full);
   if(original&&!entries.some(([p])=>p.toLowerCase()===short))entries.push([short,original[1]]);
  }
@@ -359,10 +378,11 @@ function convertWithInlineEdits(speech,initial=''){
 }
 function makeOutput(){
  const coding=els.coding?.checked===true;
- if(coding&&applyVoiceEdit(els.raw.value)){ui();return els.text.value}
+ const cleanedSpeech=coding?stripAutomaticPeriods(els.raw.value):els.raw.value;
+ if(coding&&applyVoiceEdit(cleanedSpeech)){ui();return els.text.value}
  const shouldAppend=els.append?.checked===true;
  const initial=coding&&shouldAppend&&els.text.value?els.text.value+'\n':'';
- const converted=coding?(v6Options.edits?convertWithInlineEdits(els.raw.value,initial):convertCodeFragment(els.raw.value)):null;
+ const converted=coding?(v6Options.edits?convertWithInlineEdits(cleanedSpeech,initial):convertCodeFragment(cleanedSpeech)):null;
  const result=coding?converted.code:els.raw.value.trim();
  editHistory.push(els.text.value);if(editHistory.length>50)editHistory.shift();
  els.text.value=coding?result:(shouldAppend&&els.text.value?els.text.value+(els.text.value.endsWith('\n')?'':'\n')+result:result);
