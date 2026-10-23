@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local Whisper Dictation — v6.4</title>
+<title>Local Whisper Dictation — v6.6</title>
 <style>
 :root{color-scheme:light;font:16px system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7f9;color:#172033}
 *{box-sizing:border-box}body{margin:0;padding:30px 14px}main{max-width:930px;margin:auto;background:white;padding:28px;border:1px solid #dce0e7;border-radius:16px;box-shadow:0 5px 30px #1a284012}
@@ -70,7 +70,7 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <audio id="recording-playback" controls hidden></audio>
 <pre id="log"></pre></details>
 </main>
-<script type="module">
+<script>
 const $ = id => document.getElementById(id);
 const els = {record:$('record'),stop:$('stop'),transcribe:$('transcribe'),copy:$('copy'),status:$('status'),progress:$('progress'),text:$('text'),model:$('model'),device:$('device'),log:$('log'),raw:$('raw'),coding:$('coding'),append:$('append-output'),convert:$('convert'),clear:$('clear'),dictionary:$('dictionary'),dictionaryCount:$('dictionary-count'),rulesFile:$('rules-file'),fuzzyEnable:$('fuzzy-enable'),fuzzyThreshold:$('fuzzy-threshold'),fuzzyAmbiguity:$('fuzzy-ambiguity'),ignoreAutoCommas:$('ignore-auto-commas'),formatCode:$('format-code'),normalizeKeywords:$('normalize-keywords'),voiceEdits:$('voice-edits')};
 const DEFAULT_RULES = [
