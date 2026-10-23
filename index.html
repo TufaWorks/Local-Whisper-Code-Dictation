@@ -35,6 +35,8 @@ textarea{min-height:190px;resize:vertical;line-height:1.5}.controls{display:flex
 <label for="device">Processing</label>
 <select id="device"><option value="auto" selected>Automatic (GPU first; CPU fallback)</option><option value="wasm">CPU only (WASM)</option><option value="webgpu">GPU only (WebGPU)</option></select>
 <div class="controls"><button id="record">Start recording</button><button class="secondary" id="stop" disabled>Stop</button><button id="transcribe" disabled>Transcribe</button><button class="secondary" id="copy" disabled>Copy text</button></div>
+<div class="controls"><button class="secondary smallbtn" id="play-recording" disabled>Play recording</button><span class="fine" id="audio-diagnostics">Record audio to enable playback and diagnostics.</span></div>
+<audio id="recording-playback" controls hidden></audio>
 <div role="status" aria-live="polite" id="status">Ready. Click Start recording and allow microphone access.</div>
 <progress id="progress" max="100" value="0" hidden></progress>
 <label for="raw">Recognized speech (editable)</label>
@@ -154,6 +156,17 @@ function makeOutput(){
  if(converted?.fuzzyMatches.length)status('Fuzzy replacements: '+converted.fuzzyMatches.map(x=>`“${x.heard}” → “${x.matched}” (${Math.round(x.score)}%)`).join('; '));
  ui();return result;
 }
+const playRecordingButton=document.getElementById('play-recording');
+const recordingPlayback=document.getElementById('recording-playback');
+const audioDiagnostics=document.getElementById('audio-diagnostics');
+let recordingURL=null;
+function setRecordingPreview(blob){
+ if(recordingURL){URL.revokeObjectURL(recordingURL);recordingURL=null}
+ recordingPlayback.hidden=!blob;playRecordingButton.disabled=!blob;
+ if(blob){recordingURL=URL.createObjectURL(blob);recordingPlayback.src=recordingURL}
+ else{recordingPlayback.removeAttribute('src');recordingPlayback.load();audioDiagnostics.textContent='Record audio to enable playback and diagnostics.'}
+}
+playRecordingButton.addEventListener('click',()=>{if(recordingURL){recordingPlayback.play().catch(e=>status('Playback failed: '+e.message))}});
 const LIBRARY_URL = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js';
 let stream, recorder, chunks=[], audioBlob=null, busy=false, requestingMic=false, stopPromise=null, modelCache=null, cacheKey='', libPromise=null, startTime=0;
 function log(message){const line=`${new Date().toLocaleTimeString()} ${message}`;els.log.textContent += line+'\n';console.log(line)}
@@ -196,7 +209,7 @@ function stopRecording(){
  const activeRecorder=recorder;
  stopPromise=new Promise((resolve,reject)=>{
   activeRecorder.addEventListener('stop',()=>{
-   audioBlob=new Blob(chunks,{type:activeRecorder.mimeType||'audio/webm'});
+   audioBlob=new Blob(chunks,{type:activeRecorder.mimeType||'audio/webm'});setRecordingPreview(audioBlob);
    if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
    status(`Recorded ${Math.round((Date.now()-startTime)/1000)} seconds. Ready to transcribe.`);
    ui();resolve(audioBlob);
@@ -212,7 +225,7 @@ els.record.addEventListener('click',async()=>{
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Microphone unavailable. Open over HTTPS or localhost.');
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
-  chunks=[];audioBlob=null;stopPromise=null;recorder=new MediaRecorder(stream);
+  chunks=[];audioBlob=null;setRecordingPreview(null);stopPromise=null;recorder=new MediaRecorder(stream);
   recorder.addEventListener('dataavailable',event=>{if(event.data.size)chunks.push(event.data)});
   recorder.start();startTime=Date.now();status('Recording… click Transcribe to stop and transcribe, or Stop to review first.');
  }catch(e){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}status('Microphone error: '+e.message)}
@@ -232,6 +245,12 @@ els.transcribe.addEventListener('click',async()=>{
   if(!recording)throw new Error('No recording available.');
   status('Decoding recording locally...');const samples=await toPCM(recording);
   if(samples.length<1600)throw new Error('Recording too short.');
+  let sumSquares=0,peak=0;for(let i=0;i<samples.length;i++){const x=samples[i];sumSquares+=x*x;peak=Math.max(peak,Math.abs(x))}
+  const rms=Math.sqrt(sumSquares/samples.length);const seconds=(samples.length/16000).toFixed(1);
+  audioDiagnostics.textContent=`Audio: ${seconds}s, RMS ${rms.toFixed(4)}, peak ${peak.toFixed(4)}`;
+  log(`Decoded audio: ${seconds}s, 16 kHz mono; RMS ${rms.toFixed(5)}; peak ${peak.toFixed(5)}`);
+  if(rms<0.001){status('Recording is extremely quiet. Use Play recording to check the mic source; Whisper may hallucinate words such as you.');return}
+  
   const transcriber=await getTranscriber();status('Transcribing locally. This can take longer than the recording on CPU...');
   const output=await transcriber(samples,{chunk_length_s:30,stride_length_s:5});
   const result=String(output.text||'').trim();els.raw.value=result;
